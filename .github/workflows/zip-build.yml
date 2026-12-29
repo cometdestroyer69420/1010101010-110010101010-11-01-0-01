@@ -1,0 +1,62 @@
+name: Build Auto Deco
+
+on:
+  workflow_dispatch:
+  push:
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Windows
+            os: windows-latest
+          - name: macOS
+            os: macos-latest
+          - name: Android32
+            os: ubuntu-latest
+            target: Android32
+          - name: Android64
+            os: ubuntu-latest
+            target: Android64
+
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Unzip the mod
+        shell: bash
+        run: |
+          zip=$(ls *.zip | head -n 1)
+          7z x "$zip" -ounzipped
+          find unzipped -type d \( -name build -o -name .git \) -prune -exec rm -rf {} +
+          modfile=$(find unzipped -name mod.json | head -n 1)
+          if [ -z "$modfile" ]; then
+            echo "No mod.json found inside the zip"
+            exit 1
+          fi
+          cp -R "$(dirname "$modfile")/." .
+          rm -rf unzipped
+
+      - name: Build the mod
+        uses: geode-sdk/build-geode-mod@main
+        with:
+          combine: true
+          target: ${{ matrix.target }}
+
+  package:
+    name: Package builds
+    runs-on: ubuntu-latest
+    needs: [build]
+
+    steps:
+      - uses: geode-sdk/build-geode-mod/combine@main
+        id: build
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: Build Output
+          path: ${{ steps.build.outputs.build-output }}
